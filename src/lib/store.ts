@@ -180,7 +180,7 @@ const KEY = "pokket-v2";
 function makeDefaultTrip(): Trip {
   return {
     id: uid(),
-    name: "Daily life",
+    name: "",
     budgetSgd: 0,
     start: today(),
     end: plus(120),
@@ -197,8 +197,7 @@ function makeDefaultTrip(): Trip {
 }
 
 function makeDefault(): State {
-  const trip = makeDefaultTrip();
-  return { trips: [trip], activeTripId: trip.id };
+  return { trips: [], activeTripId: "" };
 }
 
 // Migrate old Split[] to LedgerEntry[]. Used inside migrateV1toV2.
