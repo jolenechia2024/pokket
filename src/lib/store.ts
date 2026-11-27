@@ -45,7 +45,7 @@ export const CURRENCIES = [
   "VND",
   "ZAR",
 ] as const;
-export type Category = (typeof CATEGORIES)[number];
+type Category = (typeof CATEGORIES)[number];
 export const CAT_EMOJI: Record<string, string> = {
   Food: "🍜",
   Transport: "🚆",
@@ -95,7 +95,7 @@ export type LedgerEntry = {
   date: string; // ISO
 };
 
-export type Recurring = {
+type Recurring = {
   id: string;
   label: string;
   amount: number;

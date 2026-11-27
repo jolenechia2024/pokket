@@ -1322,7 +1322,6 @@ function Stats({
         e.category.toLowerCase().includes(q) ||
         e.trip.toLowerCase().includes(q),
     )
-    .slice()
     .sort((a, b) => b.date.localeCompare(a.date));
 
   return (
