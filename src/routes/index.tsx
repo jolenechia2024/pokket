@@ -144,7 +144,12 @@ function App() {
         </header>
 
         {tab === "home" && (
-          <Home state={state} update={update} onSplitExpense={handleSplitFromExpense} />
+          <Home
+            state={state}
+            update={update}
+            onSplitExpense={handleSplitFromExpense}
+            onSeeAll={() => setTab("stats")}
+          />
         )}
         {tab === "stats" && (
           <Stats state={state} update={update} onSplitExpense={handleSplitFromExpense} />
@@ -270,16 +275,18 @@ function Home({
   state,
   update,
   onSplitExpense,
+  onSeeAll,
 }: {
   state: State;
   update: Upd;
   onSplitExpense: (e: Expense) => void;
+  onSeeAll: () => void;
 }) {
   const st = stats(state);
   const pct =
     state.budgetSgd > 0 ? Math.min(100, Math.max(0, (st.spent / state.budgetSgd) * 100)) : 0;
   const over = st.todayLeft < 0;
-  const recent = state.expenses;
+  const recent = state.expenses.slice(0, 8);
   const [editing, setEditing] = useState<Expense | null>(null);
 
   return (
@@ -355,7 +362,14 @@ function Home({
       </div>
 
       <section className="pt-1">
-        <p className="label-caps mb-3">expenses</p>
+        <div className="mb-3 flex items-center justify-between">
+          <p className="label-caps">recent</p>
+          {state.expenses.length > 8 && (
+            <button onClick={onSeeAll} className="text-xs text-primary">
+              see all ({state.expenses.length})
+            </button>
+          )}
+        </div>
         {recent.length === 0 && (
           <p className="py-6 text-center text-sm text-muted-foreground">
             nothing here yet. pretending it didn't happen?
