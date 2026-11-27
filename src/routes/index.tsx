@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import capybaraLogo from "@/assets/capybara-logo.png";
-import { useState, useEffect, useRef, type ChangeEvent } from "react";
+import { useState, useEffect, useRef, useCallback, type ChangeEvent } from "react";
 import {
   CATEGORIES,
   CURRENCIES,
@@ -101,6 +101,7 @@ function App() {
     setPreFillSplit(expense);
     setTab("split");
   };
+  const handlePreFillConsumed = useCallback(() => setPreFillSplit(null), []);
 
   const themeKey = state.theme ?? "green";
   const themeEntry = THEMES[themeKey] ?? THEMES["green"];
@@ -149,7 +150,12 @@ function App() {
           <Stats state={state} update={update} onSplitExpense={handleSplitFromExpense} />
         )}
         {tab === "split" && (
-          <SplitView state={state} update={update} preFillExpense={preFillSplit} />
+          <SplitView
+            state={state}
+            update={update}
+            preFillExpense={preFillSplit}
+            onPreFillConsumed={handlePreFillConsumed}
+          />
         )}
         {tab === "settings" && <Settings state={state} update={update} isDark={isDark} />}
       </div>
@@ -197,6 +203,7 @@ function SwipeRow({ onDelete, children }: { onDelete: () => void; children: Reac
   const onDown = (e: React.PointerEvent) => {
     startX.current = e.clientX;
     dragging.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onMove = (e: React.PointerEvent) => {
     if (!dragging.current) return;
@@ -423,10 +430,14 @@ function QuickAdd({ state, update, onClose }: { state: State; update: Upd; onClo
     if (k === "⌫") return setAmt((a) => a.slice(0, -1));
     if (k === "." && amt.includes(".")) return;
     if ((amt.split(".")[1]?.length ?? 0) >= 2) return;
-    setAmt((a) => a + k);
+    setAmt((a) => {
+      if (a === "0" && k !== ".") return k;
+      return a + k;
+    });
   };
   const save = (category: string) => {
     if (n <= 0) return;
+    if (effectiveRate === 0 && currency !== "SGD") return;
     update((s) => ({
       ...s,
       expenses: [
@@ -647,7 +658,8 @@ function EditExpense({
           )}
           <button
             onClick={save}
-            className="flex-1 rounded-xl bg-primary py-3 text-sm font-bold text-primary-foreground"
+            disabled={fetchingRate || (effectiveRate === 0 && currency !== "SGD")}
+            className="flex-1 rounded-xl bg-primary py-3 text-sm font-bold text-primary-foreground disabled:opacity-40"
           >
             Save
           </button>
@@ -830,7 +842,8 @@ function EditLedgerEntry({
           </button>
           <button
             onClick={save}
-            className="flex-1 rounded-xl bg-primary py-3 text-sm font-bold text-primary-foreground"
+            disabled={fetchingRate || (effectiveRate === 0 && currency !== "SGD")}
+            className="flex-1 rounded-xl bg-primary py-3 text-sm font-bold text-primary-foreground disabled:opacity-40"
           >
             Save
           </button>
@@ -1208,9 +1221,9 @@ function PersonLedgerModal({
 const CHART = [
   "var(--primary)",
   "var(--accent)",
-  "oklch(0.6 0.15 150)",
+  "oklch(0.65 0.14 200)",
   "oklch(0.75 0.15 30)",
-  "oklch(0.45 0.12 150)",
+  "oklch(0.68 0.16 50)",
   "oklch(0.65 0.18 260)",
   "oklch(0.7 0.15 80)",
   "oklch(0.55 0.2 320)",
@@ -1551,23 +1564,23 @@ function Stats({
                     <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted">
                       {CAT_EMOJI[e.category]}
                     </div>
-                      <div className="min-w-0 flex-1 leading-tight">
-                        <p className="truncate text-sm font-medium">{e.note || e.category}</p>
-                        <p className="lowercase text-xs text-muted-foreground">
-                          {e.method} · {e.trip} ·{" "}
-                          {new Date(e.date).toLocaleDateString("en-SG", {
-                            day: "numeric",
-                            month: "short",
-                          })}
-                        </p>
-                      </div>
-                      <div className="text-right leading-tight">
-                        <p className="font-mono text-sm font-semibold">
-                          {e.currency} {fmt(e.amount)}
-                        </p>
-                        <p className="font-mono text-xs text-primary">S${fmt(sgd(e))}</p>
-                      </div>
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <p className="truncate text-sm font-medium">{e.note || e.category}</p>
+                      <p className="lowercase text-xs text-muted-foreground">
+                        {e.method} · {e.trip} ·{" "}
+                        {new Date(e.date).toLocaleDateString("en-SG", {
+                          day: "numeric",
+                          month: "short",
+                        })}
+                      </p>
                     </div>
+                    <div className="text-right leading-tight">
+                      <p className="font-mono text-sm font-semibold">
+                        {e.currency} {fmt(e.amount)}
+                      </p>
+                      <p className="font-mono text-xs text-primary">S${fmt(sgd(e))}</p>
+                    </div>
+                  </div>
                 </SwipeRow>
               ))}
             </div>
@@ -1595,10 +1608,12 @@ function SplitView({
   state,
   update,
   preFillExpense,
+  onPreFillConsumed,
 }: {
   state: State;
   update: Upd;
   preFillExpense?: Expense | null;
+  onPreFillConsumed?: () => void;
 }) {
   const [mode, setMode] = useState<"individual" | "group">("individual");
   const [addDir, setAddDir] = useState<"owed_to_me" | "i_owe">("owed_to_me");
@@ -1623,7 +1638,8 @@ function SplitView({
     setAddCurrency("SGD");
     setNote(preFillExpense.note || preFillExpense.category);
     setName("");
-  }, [preFillExpense]);
+    onPreFillConsumed?.();
+  }, [preFillExpense, onPreFillConsumed]);
 
   const bals = personBalances(state.ledger);
   const names = personNames(state.ledger);
@@ -1947,10 +1963,7 @@ function GroupSplitter({ state, update }: { state: State; update: Upd }) {
           ) : (
             <div className="space-y-2">
               {groups.map((g) => (
-                <div
-                  key={g.id}
-                  className="flex items-center gap-3 rounded-xl border px-4 py-3"
-                >
+                <div key={g.id} className="flex items-center gap-3 rounded-xl border px-4 py-3">
                   {renamingId === g.id ? (
                     <input
                       autoFocus
@@ -2752,9 +2765,13 @@ function Settings({ state, update, isDark }: { state: State; update: Upd; isDark
   const [rateError, setRateError] = useState("");
 
   const backup = () => {
+    const rawGroups = localStorage.getItem("jccash-groups-v2");
+    const groups = rawGroups ? JSON.parse(rawGroups) : [];
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
-      new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
+      new Blob([JSON.stringify({ ...state, _groups: groups }, null, 2)], {
+        type: "application/json",
+      }),
     );
     a.download = `jccash-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
@@ -2767,7 +2784,11 @@ function Settings({ state, update, isDark }: { state: State; update: Upd; isDark
       try {
         const text = ev.target?.result;
         if (typeof text !== "string") return;
-        update(() => JSON.parse(text) as State);
+        const { _groups, ...stateData } = JSON.parse(text);
+        if (_groups !== undefined) {
+          localStorage.setItem("jccash-groups-v2", JSON.stringify(_groups));
+        }
+        update(() => stateData as State);
       } catch {
         /* ignore invalid file */
       }
@@ -3068,7 +3089,7 @@ function Settings({ state, update, isDark }: { state: State; update: Upd; isDark
           <button
             onClick={() => {
               if (confirm("Delete all expenses?"))
-                update((s) => ({ ...s, expenses: [], splits: [] }));
+                update((s) => ({ ...s, expenses: [], splits: [], ledger: [] }));
             }}
             className="flex w-full items-center bg-card px-4 py-3 text-left active:bg-muted"
           >
