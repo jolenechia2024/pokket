@@ -10,7 +10,160 @@ import {
   type Trip,
   type State,
 } from "@/lib/store";
-import { Input, THEMES, type TripUpd, type StateUpd } from "./primitives";
+import { Input, Sheet, THEMES, type TripUpd, type StateUpd } from "./primitives";
+
+// ─── App-level settings content — used inside AppSheet ───────────────────────
+
+function AppSettingsContent({
+  state,
+  update,
+  isDark,
+  onClose,
+}: {
+  state: State;
+  update: StateUpd;
+  isDark: boolean;
+  onClose?: () => void;
+}) {
+  const setGlobal = <K extends keyof State>(k: K, v: State[K]) => update((s) => ({ ...s, [k]: v }));
+
+  const [pendingRestore, setPendingRestore] = useState<State | null>(null);
+  const [restoreError, setRestoreError] = useState("");
+
+  const backup = async () => {
+    const json = JSON.stringify(state, null, 2);
+    const filename = `pokket-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const file = new File([json], filename, { type: "application/json" });
+    if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "Pokket backup" });
+      } catch {
+        // user cancelled — not an error
+      }
+    } else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      a.download = filename;
+      a.click();
+    }
+  };
+
+  const readRestore = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setRestoreError("");
+    setPendingRestore(null);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const text = ev.target?.result;
+        if (typeof text !== "string") throw new Error();
+        const data = JSON.parse(text);
+        if (data.trips?.[0]?.id) {
+          setPendingRestore(data as State);
+        } else {
+          const { _groups, ...oldData } = data;
+          const groupsRaw = _groups ? JSON.stringify(_groups) : null;
+          const migrated = migrateV1toV2(JSON.stringify(oldData), groupsRaw);
+          setPendingRestore(migrated);
+        }
+      } catch {
+        setRestoreError("Invalid backup file — check the JSON and try again.");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  return (
+    <div className="divide-y overflow-hidden rounded-2xl border">
+      <div className="flex items-center gap-3 bg-card px-4 py-3">
+        <span className="flex-1 text-sm">Color mode</span>
+        <div className="flex rounded-lg border bg-muted p-0.5 text-xs font-semibold">
+          {(["auto", "dark", "light"] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => setGlobal("colorMode", m)}
+              className={`rounded-md px-2.5 py-1 capitalize ${(state.colorMode ?? "auto") === m ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-center gap-3 bg-card px-4 py-3">
+        <span className="flex-1 text-sm">Accent</span>
+        <div className="flex gap-2.5">
+          {Object.entries(THEMES).map(([key, t]) => (
+            <button
+              key={key}
+              onClick={() => setGlobal("theme", key)}
+              title={t.label}
+              className={`size-7 rounded-full transition-all ${(state.theme ?? "green") === key ? "scale-110 ring-2 ring-offset-2 ring-offset-background" : "opacity-60"}`}
+              style={{
+                background: isDark ? t.dark.primary : t.light.primary,
+                outlineColor: isDark ? t.dark.primary : t.light.primary,
+              }}
+            />
+          ))}
+        </div>
+      </div>
+      <button
+        onClick={backup}
+        className="flex w-full items-center gap-3 bg-card px-4 py-3 text-left active:bg-muted"
+      >
+        <span className="flex-1 text-sm">Backup all trips</span>
+        <span className="text-xs text-muted-foreground">Save JSON</span>
+      </button>
+      <div>
+        <label className="flex cursor-pointer items-center gap-3 bg-card px-4 py-3 active:bg-muted">
+          <span className="flex-1 text-sm">Restore</span>
+          <span className="text-xs text-muted-foreground">From JSON</span>
+          <input type="file" accept=".json" className="hidden" onChange={readRestore} />
+        </label>
+        {restoreError && (
+          <div className="border-t bg-card px-4 py-2">
+            <p className="text-xs text-accent">{restoreError}</p>
+          </div>
+        )}
+        {pendingRestore && (
+          <div className="border-t bg-card px-4 py-3">
+            <p className="mb-3 text-sm text-muted-foreground">
+              This replaces all trips on this device.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setPendingRestore(null)}
+                className="flex-1 rounded-xl border py-2.5 text-sm text-muted-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  update(() => pendingRestore);
+                  setPendingRestore(null);
+                  onClose?.();
+                }}
+                className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-bold text-primary-foreground"
+              >
+                Replace
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      <button
+        onClick={() => exportCsv(state.trips)}
+        className="flex w-full items-center gap-3 bg-card px-4 py-3 text-left active:bg-muted"
+      >
+        <span className="flex-1 text-sm">Export CSV</span>
+        <span className="text-xs text-muted-foreground">Spreadsheet</span>
+      </button>
+    </div>
+  );
+}
+
+// ─── Per-trip settings tab ────────────────────────────────────────────────────
 
 export function Settings({
   trip,
@@ -28,7 +181,6 @@ export function Settings({
   onDeleteTrip: () => void;
 }) {
   const setTrip = <K extends keyof Trip>(k: K, v: Trip[K]) => updateTrip((t) => ({ ...t, [k]: v }));
-  const setGlobal = <K extends keyof State>(k: K, v: State[K]) => update((s) => ({ ...s, [k]: v }));
 
   const [subTripInput, setSubTripInput] = useState("");
   const [rl, setRl] = useState("");
@@ -41,6 +193,7 @@ export function Settings({
   const [tripNameDraft, setTripNameDraft] = useState(trip.name);
   const [rateError, setRateError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
     setRateDraft(trip.rate ? String(trip.rate) : "");
@@ -73,42 +226,9 @@ export function Settings({
     }
   };
 
-  const backup = () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
-    );
-    a.download = `pokket-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-  };
-
-  const restore = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const text = ev.target?.result;
-        if (typeof text !== "string") return;
-        const data = JSON.parse(text);
-        if (data.trips?.[0]?.id) {
-          update(() => data as State);
-        } else {
-          // Old pre-refactor backup format
-          const { _groups, ...oldData } = data;
-          const groupsRaw = _groups ? JSON.stringify(_groups) : null;
-          const migrated = migrateV1toV2(JSON.stringify(oldData), groupsRaw);
-          update(() => migrated);
-        }
-      } catch {
-        /* ignore invalid file */
-      }
-    };
-    reader.readAsText(file);
-  };
-
   return (
     <div className="animate-in fade-in space-y-6 duration-500">
+      {/* Trip */}
       <div>
         <p className="label-caps mb-2 px-1">Trip</p>
         <div className="divide-y overflow-hidden rounded-2xl border">
@@ -124,12 +244,6 @@ export function Settings({
               className="w-40 rounded-lg border bg-muted px-2 py-1 text-right text-sm outline-none focus:border-primary"
             />
           </div>
-        </div>
-      </div>
-
-      <div>
-        <p className="label-caps mb-2 px-1">Budget</p>
-        <div className="divide-y overflow-hidden rounded-2xl border">
           <div className="flex items-center gap-3 bg-card px-4 py-3">
             <span className="flex-1 text-sm">Total (SGD)</span>
             <input
@@ -161,8 +275,9 @@ export function Settings({
         </div>
       </div>
 
+      {/* Currency */}
       <div>
-        <p className="label-caps mb-2 px-1">Currency & rate</p>
+        <p className="label-caps mb-2 px-1">Currency</p>
         <div className="divide-y overflow-hidden rounded-2xl border">
           <div className="flex items-center gap-3 bg-card px-4 py-3">
             <span className="flex-1 text-sm">Trip currency</span>
@@ -219,6 +334,7 @@ export function Settings({
         </div>
       </div>
 
+      {/* Destinations */}
       <div>
         <p className="label-caps mb-2 px-1">Destinations</p>
         <div className="divide-y overflow-hidden rounded-2xl border">
@@ -286,8 +402,9 @@ export function Settings({
         </div>
       </div>
 
+      {/* Monthly costs */}
       <div>
-        <p className="label-caps mb-2 px-1">Monthly costs · auto-added</p>
+        <p className="label-caps mb-2 px-1">Monthly costs</p>
         <div className="divide-y overflow-hidden rounded-2xl border">
           {trip.recurring.map((r) => (
             <div key={r.id} className="flex items-center gap-3 bg-card px-4 py-3">
@@ -298,7 +415,10 @@ export function Settings({
               </span>
               <button
                 onClick={() =>
-                  updateTrip((t) => ({ ...t, recurring: t.recurring.filter((x) => x.id !== r.id) }))
+                  updateTrip((t) => ({
+                    ...t,
+                    recurring: t.recurring.filter((x) => x.id !== r.id),
+                  }))
                 }
                 className="text-muted-foreground hover:text-accent"
               >
@@ -343,111 +463,102 @@ export function Settings({
         </div>
       </div>
 
+      {/* App settings */}
       <div>
-        <p className="label-caps mb-2 px-1">Appearance</p>
-        <div className="divide-y overflow-hidden rounded-2xl border">
-          <div className="flex items-center gap-3 bg-card px-4 py-3">
-            <span className="flex-1 text-sm">Color mode</span>
-            <div className="flex rounded-lg border bg-muted p-0.5 text-xs font-semibold">
-              {(["auto", "dark", "light"] as const).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => setGlobal("colorMode", m)}
-                  className={`rounded-md px-2.5 py-1 capitalize ${(state.colorMode ?? "auto") === m ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex items-center gap-3 bg-card px-4 py-3">
-            <span className="flex-1 text-sm">Accent</span>
-            <div className="flex gap-2.5">
-              {Object.entries(THEMES).map(([key, t]) => (
-                <button
-                  key={key}
-                  onClick={() => setGlobal("theme", key)}
-                  title={t.label}
-                  className={`size-7 rounded-full transition-all ${(state.theme ?? "green") === key ? "scale-110 ring-2 ring-offset-2 ring-offset-background" : "opacity-60"}`}
-                  style={{
-                    background: isDark ? t.dark.primary : t.light.primary,
-                    outlineColor: isDark ? t.dark.primary : t.light.primary,
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
+        <p className="label-caps mb-2 px-1">App settings</p>
+        <AppSettingsContent state={state} update={update} isDark={isDark} />
       </div>
 
-      <div>
-        <p className="label-caps mb-2 px-1">Data</p>
-        <div className="divide-y overflow-hidden rounded-2xl border">
-          <button
-            onClick={backup}
-            className="flex w-full items-center gap-3 bg-card px-4 py-3 text-left active:bg-muted"
-          >
-            <span className="flex-1 text-sm">Backup all trips</span>
-            <span className="text-xs text-muted-foreground">Download JSON</span>
-          </button>
-          <label className="flex cursor-pointer items-center gap-3 bg-card px-4 py-3 active:bg-muted">
-            <span className="flex-1 text-sm">Restore</span>
-            <span className="text-xs text-muted-foreground">From JSON</span>
-            <input type="file" accept=".json" className="hidden" onChange={restore} />
-          </label>
-          <button
-            onClick={() => exportCsv(state.trips)}
-            className="flex w-full items-center gap-3 bg-card px-4 py-3 text-left active:bg-muted"
-          >
-            <span className="flex-1 text-sm">Export CSV</span>
-            <span className="text-xs text-muted-foreground">Spreadsheet</span>
-          </button>
-          <button
-            onClick={() => {
-              if (confirm("Clear expenses and splits for this trip?"))
-                updateTrip((t) => ({ ...t, expenses: [], ledger: [] }));
-            }}
-            className="flex w-full items-center bg-card px-4 py-3 text-left active:bg-muted"
-          >
-            <span className="flex-1 text-sm text-accent">Clear trip data</span>
-          </button>
-        </div>
-        <p className="label-caps mt-3 text-center">offline · stays on device</p>
-      </div>
-
+      {/* Danger zone */}
       <div>
         <p className="label-caps mb-2 px-1">Danger zone</p>
-        <div className="overflow-hidden rounded-2xl border">
-          {confirmDelete ? (
-            <div className="bg-card px-4 py-3">
-              <p className="mb-3 text-sm text-accent">
-                Delete "{trip.name}"? All expenses, splits and groups in this trip will be gone.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setConfirmDelete(false)}
-                  className="flex-1 rounded-xl border py-2.5 text-sm text-muted-foreground"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={onDeleteTrip}
-                  className="flex-1 rounded-xl bg-accent py-2.5 text-sm font-bold text-white"
-                >
-                  Delete trip
-                </button>
+        <div className="divide-y overflow-hidden rounded-2xl border">
+          <div className="bg-card">
+            {confirmClear ? (
+              <div className="px-4 py-3">
+                <p className="mb-3 text-sm text-accent">
+                  Clear all expenses and splits for "{trip.name}"?
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setConfirmClear(false)}
+                    className="flex-1 rounded-xl border py-2.5 text-sm text-muted-foreground"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => {
+                      updateTrip((t) => ({ ...t, expenses: [], ledger: [] }));
+                      setConfirmClear(false);
+                    }}
+                    className="flex-1 rounded-xl bg-accent py-2.5 text-sm font-bold text-white"
+                  >
+                    Clear
+                  </button>
+                </div>
               </div>
-            </div>
-          ) : (
-            <button
-              onClick={() => setConfirmDelete(true)}
-              className="flex w-full items-center bg-card px-4 py-3 text-left active:bg-muted"
-            >
-              <span className="flex-1 text-sm text-accent">Delete this trip</span>
-            </button>
-          )}
+            ) : (
+              <button
+                onClick={() => setConfirmClear(true)}
+                className="flex w-full items-center px-4 py-3 text-left active:bg-muted"
+              >
+                <span className="flex-1 text-sm text-accent">Clear trip data</span>
+              </button>
+            )}
+          </div>
+          <div className="bg-card">
+            {confirmDelete ? (
+              <div className="px-4 py-3">
+                <p className="mb-3 text-sm text-accent">
+                  Delete "{trip.name}"? All expenses, splits and groups in this trip will be gone.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setConfirmDelete(false)}
+                    className="flex-1 rounded-xl border py-2.5 text-sm text-muted-foreground"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={onDeleteTrip}
+                    className="flex-1 rounded-xl bg-accent py-2.5 text-sm font-bold text-white"
+                  >
+                    Delete trip
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                onClick={() => setConfirmDelete(true)}
+                className="flex w-full items-center px-4 py-3 text-left active:bg-muted"
+              >
+                <span className="flex-1 text-sm text-accent">Delete this trip</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+// ─── App settings sheet — used from the trip list gear icon ──────────────────
+
+export function AppSheet({
+  state,
+  update,
+  isDark,
+  onClose,
+}: {
+  state: State;
+  update: StateUpd;
+  isDark: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet onClose={onClose} className="max-h-[85dvh] overflow-y-auto p-5 pb-10">
+      <p className="label-caps mb-5">App settings</p>
+      <AppSettingsContent state={state} update={update} isDark={isDark} onClose={onClose} />
+    </Sheet>
   );
 }

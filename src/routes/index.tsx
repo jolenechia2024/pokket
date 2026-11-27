@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import capybaraLogo from "@/assets/capybara-logo.png";
-import { Wallet, ArrowLeftRight, Users, Trash2 } from "lucide-react";
+import { Wallet, ArrowLeftRight, Users, Trash2, Settings as GearIcon } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import {
   fmt,
@@ -23,18 +23,18 @@ import {
 import { Home, QuickAdd } from "@/components/expenses";
 import { Stats } from "@/components/stats";
 import { SplitView } from "@/components/splits";
-import { Settings } from "@/components/settings";
+import { Settings, AppSheet } from "@/components/settings";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Pokket — exchange budget tracker" },
+      { title: "Pokket" },
       {
         name: "description",
         content:
           "Log spending in 2 taps, see SGD equivalents and how much you can spend per day. Offline, no login.",
       },
-      { property: "og:title", content: "Pokket — exchange budget tracker" },
+      { property: "og:title", content: "Pokket" },
       {
         property: "og:description",
         content: "Two-tap expense logging with daily budget left, multi-currency and split bills.",
@@ -92,6 +92,7 @@ function App() {
         <TripSelector
           state={state}
           update={update}
+          isDark={isDark}
           onSelectTrip={(id) => {
             update((s) => ({ ...s, activeTripId: id }));
             setViewMode("trip");
@@ -134,14 +135,17 @@ const fmtDate = (d: string) =>
 function TripSelector({
   state,
   update,
+  isDark,
   onSelectTrip,
 }: {
   state: State;
   update: StateUpd;
+  isDark: boolean;
   onSelectTrip: (id: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [showAppSettings, setShowAppSettings] = useState(false);
 
   const deleteTrip = (id: string) => {
     update((s) => {
@@ -154,11 +158,14 @@ function TripSelector({
   if (state.trips.length === 0) {
     return (
       <div className="relative mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center px-8 pb-16 pt-12">
-        <img
-          src={capybaraLogo}
-          alt="Pokket"
-          className="mb-4 size-20 rounded-2xl shadow-lg shadow-primary/20"
-        />
+        <button
+          onClick={() => setShowAppSettings(true)}
+          className="absolute right-6 top-6 rounded-xl p-2 text-muted-foreground active:bg-muted"
+          aria-label="App settings"
+        >
+          <GearIcon className="size-5" />
+        </button>
+        <img src={capybaraLogo} alt="Pokket" className="mb-4 size-28 rounded-2xl" />
         <p className="label-caps mb-7">Pokket</p>
         <h1 className="mb-3 text-center text-2xl font-bold leading-snug">
           Know what you can spend today.
@@ -208,6 +215,14 @@ function TripSelector({
             }}
           />
         )}
+        {showAppSettings && (
+          <AppSheet
+            state={state}
+            update={update}
+            isDark={isDark}
+            onClose={() => setShowAppSettings(false)}
+          />
+        )}
       </div>
     );
   }
@@ -221,10 +236,17 @@ function TripSelector({
             alt="Pokket"
             width={1024}
             height={1024}
-            className="size-9 rounded-lg ring-1 ring-primary/40"
+            className="size-9 rounded-lg"
           />
           <span className="text-sm font-semibold uppercase tracking-[0.25em]">Pokket</span>
         </div>
+        <button
+          onClick={() => setShowAppSettings(true)}
+          className="rounded-xl p-2 text-muted-foreground active:bg-muted"
+          aria-label="App settings"
+        >
+          <GearIcon className="size-5" />
+        </button>
       </header>
 
       <p className="label-caps mb-4">your trips</p>
@@ -309,6 +331,14 @@ function TripSelector({
             update((s) => ({ ...s, trips: [...s.trips, trip], activeTripId: trip.id }));
             onSelectTrip(trip.id);
           }}
+        />
+      )}
+      {showAppSettings && (
+        <AppSheet
+          state={state}
+          update={update}
+          isDark={isDark}
+          onClose={() => setShowAppSettings(false)}
         />
       )}
     </div>
@@ -455,7 +485,7 @@ function TripView({
               alt="Pokket"
               width={1024}
               height={1024}
-              className="size-9 rounded-lg ring-1 ring-primary/40"
+              className="size-9 rounded-lg"
             />
             <span className="text-sm font-semibold uppercase tracking-[0.25em] text-foreground">
               {trip.name}

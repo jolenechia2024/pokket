@@ -161,17 +161,11 @@ function PersonLedgerModal({
   const [settleConfirm, setSettleConfirm] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [newName, setNewName] = useState(displayName);
+  const [confirmMerge, setConfirmMerge] = useState<{ trimmed: string; into: string } | null>(null);
 
   useEffect(() => {
     setSettleAmt(Math.abs(balance).toFixed(2));
   }, [balance]);
-
-  useEffect(
-    () => () => {
-      if (deleteTimer.current) clearTimeout(deleteTimer.current);
-    },
-    [],
-  );
 
   const requestDelete = (entry: LedgerEntry) => {
     if (deleteTimer.current) clearTimeout(deleteTimer.current);
@@ -224,6 +218,16 @@ function PersonLedgerModal({
     setSettleAmt("0.00");
   };
 
+  const applyRename = (trimmed: string) => {
+    updateTrip((t) => ({
+      ...t,
+      ledger: t.ledger.map((e) =>
+        e.person.trim().toLowerCase() === personKey ? { ...e, person: trimmed } : e,
+      ),
+    }));
+    onClose();
+  };
+
   const doRename = () => {
     const trimmed = newName.trim();
     if (!trimmed || trimmed.toLowerCase() === personKey) {
@@ -232,27 +236,10 @@ function PersonLedgerModal({
     }
     const existingKey = trimmed.toLowerCase();
     const willMerge = existingKey in allNames && existingKey !== personKey;
-    const applyRename = () => {
-      updateTrip((t) => ({
-        ...t,
-        ledger: t.ledger.map((e) =>
-          e.person.trim().toLowerCase() === personKey ? { ...e, person: trimmed } : e,
-        ),
-      }));
-      onClose();
-    };
     if (willMerge) {
-      if (
-        window.confirm(
-          `Merge "${displayName}" with existing "${allNames[existingKey]}"? All entries will be combined.`,
-        )
-      ) {
-        applyRename();
-      } else {
-        setEditingName(false);
-      }
+      setConfirmMerge({ trimmed, into: allNames[existingKey] ?? existingKey });
     } else {
-      applyRename();
+      applyRename(trimmed);
     }
   };
 
@@ -332,6 +319,34 @@ function PersonLedgerModal({
                 : "settled"}
           </div>
         </div>
+
+        {confirmMerge && (
+          <div className="mb-4 rounded-xl border p-3">
+            <p className="mb-3 text-sm text-muted-foreground">
+              Merge with existing "{confirmMerge.into}"? All entries will be combined.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  setConfirmMerge(null);
+                  setEditingName(false);
+                }}
+                className="flex-1 rounded-xl border py-2 text-sm text-muted-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  applyRename(confirmMerge.trimmed);
+                  setConfirmMerge(null);
+                }}
+                className="flex-1 rounded-xl bg-primary py-2 text-sm font-bold text-primary-foreground"
+              >
+                Merge
+              </button>
+            </div>
+          </div>
+        )}
 
         {Math.abs(balance) > 0.005 && (
           <div className="mb-4 space-y-3 rounded-xl border p-4">
@@ -518,6 +533,9 @@ export function SplitView({
   const [addCurrency, setAddCurrency] = useState(trip.currency);
   const [activePerson, setActivePerson] = useState<string | null>(null);
   const [settledOpen, setSettledOpen] = useState(false);
+  const [nearSuggestion, setNearSuggestion] = useState<{ typed: string; near: string } | null>(
+    null,
+  );
 
   const {
     fetchedRate: addFetchedRate,
@@ -558,21 +576,11 @@ export function SplitView({
     .reduce((a, k) => a + Math.abs(bals[k] ?? 0), 0);
   const net = Math.round((totalOwedToMe - totalIOwe) * 100) / 100;
 
-  const add = () => {
+  const commitAdd = (finalName: string) => {
     const a = parseFloat(amt);
-    if (!name.trim() || !a || a <= 0) return;
-    const personKey = name.trim().toLowerCase();
-    const near = existingNames.find(
-      (n) =>
-        n.toLowerCase() !== personKey &&
-        Math.min(n.length, name.trim().length) >= 5 &&
-        levenshtein(n.toLowerCase(), personKey) <= 2,
-    );
-    const finalName =
-      near && window.confirm(`"${name.trim()}" looks like "${near}". Use "${near}" instead?`)
-        ? near
-        : name.trim();
+    if (!a || a <= 0) return;
     const amountSGD = Math.round(a * addEffectiveRate * 100) / 100;
+    if (amountSGD <= 0) return;
     updateTrip((t) => ({
       ...t,
       ledger: [
@@ -594,6 +602,23 @@ export function SplitView({
     setName("");
     setAmt("");
     setNote("");
+  };
+
+  const add = () => {
+    const a = parseFloat(amt);
+    if (!name.trim() || !a || a <= 0) return;
+    const personKey = name.trim().toLowerCase();
+    const near = existingNames.find(
+      (n) =>
+        n.toLowerCase() !== personKey &&
+        Math.min(n.length, name.trim().length) >= 5 &&
+        levenshtein(n.toLowerCase(), personKey) <= 2,
+    );
+    if (near) {
+      setNearSuggestion({ typed: name.trim(), near });
+      return;
+    }
+    commitAdd(name.trim());
   };
 
   return (
@@ -682,11 +707,40 @@ export function SplitView({
             <Input value={note} onChange={setNote} placeholder="For what?" />
             <button
               onClick={add}
-              className="w-full rounded-xl bg-primary py-3 text-sm font-bold uppercase tracking-widest text-primary-foreground"
+              disabled={fetchingAdd || addEffectiveRate === 0}
+              className="w-full rounded-xl bg-primary py-3 text-sm font-bold uppercase tracking-widest text-primary-foreground disabled:opacity-40"
             >
               Add
             </button>
           </div>
+
+          {nearSuggestion && (
+            <div className="rounded-xl border p-3">
+              <p className="mb-3 text-sm text-muted-foreground">
+                "{nearSuggestion.typed}" looks like existing "{nearSuggestion.near}".
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    commitAdd(nearSuggestion.typed);
+                    setNearSuggestion(null);
+                  }}
+                  className="flex-1 rounded-xl border py-2 text-xs text-muted-foreground"
+                >
+                  Keep "{nearSuggestion.typed}"
+                </button>
+                <button
+                  onClick={() => {
+                    commitAdd(nearSuggestion.near);
+                    setNearSuggestion(null);
+                  }}
+                  className="flex-1 rounded-xl bg-primary py-2 text-xs font-bold text-primary-foreground"
+                >
+                  Use "{nearSuggestion.near}"
+                </button>
+              </div>
+            </div>
+          )}
 
           {allActive.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
