@@ -279,7 +279,7 @@ function Home({
   const pct =
     state.budgetSgd > 0 ? Math.min(100, Math.max(0, (st.spent / state.budgetSgd) * 100)) : 0;
   const over = st.todayLeft < 0;
-  const recent = state.expenses.slice(0, 8);
+  const recent = state.expenses;
   const [editing, setEditing] = useState<Expense | null>(null);
 
   return (
@@ -355,7 +355,7 @@ function Home({
       </div>
 
       <section className="pt-1">
-        <p className="label-caps mb-3">recent</p>
+        <p className="label-caps mb-3">expenses</p>
         {recent.length === 0 && (
           <p className="py-6 text-center text-sm text-muted-foreground">
             nothing here yet. pretending it didn't happen?
@@ -980,8 +980,8 @@ function PersonLedgerModal({
     const list = bills.map((e) => `  · ${e.note || "bill"}: S$${fmt(e.amountSGD)}`).join("\n");
     const msg =
       balance > 0
-        ? `hey ${displayName}!! pokket bot official notice: u owe me S$${fmt(balance)} total.\n${list}\nno pressure but also... pay me pls`
-        : `hey ${displayName}!! pokket confessional — i owe u S$${fmt(Math.abs(balance))} total.\n${list}\nit's coming i promise`;
+        ? `hey ${displayName}!! Pokket bot official notice: u owe me S$${fmt(balance)} total.\n${list}\nno pressure but also... pay me pls`
+        : `hey ${displayName}!! Pokket confessional — i owe u S$${fmt(Math.abs(balance))} total.\n${list}\nit's coming i promise`;
     if (navigator.share) await navigator.share({ text: msg }).catch(() => {});
     else await navigator.clipboard.writeText(msg).catch(() => {});
   };
@@ -2254,8 +2254,8 @@ function GroupEditor({
       myLegs
         .map((t) =>
           t.from === "You"
-            ? `hey ${t.to}!! pokket bot has determined i owe u S$${fmt(t.amount)} from our group tab. on my way bestie`
-            : `hey ${t.from}!! pokket bot settlement notice: u owe me S$${fmt(t.amount)} from our group tab. whenever ur ready`,
+            ? `hey ${t.to}!! Pokket bot has determined i owe u S$${fmt(t.amount)} from our group tab. on my way bestie`
+            : `hey ${t.from}!! Pokket bot settlement notice: u owe me S$${fmt(t.amount)} from our group tab. whenever ur ready`,
         )
         .join("\n"),
     );
