@@ -327,6 +327,6 @@ export function exportCsv(s: State) {
     .join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = `jccash-${today()}.csv`;
+  a.download = `pokket-${today()}.csv`;
   a.click();
 }

@@ -21,13 +21,13 @@ import {
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "jccash — exchange budget tracker" },
+      { title: "Pokket — exchange budget tracker" },
       {
         name: "description",
         content:
           "Log spending in 2 taps, see SGD equivalents and how much you can spend per day. Offline, no login.",
       },
-      { property: "og:title", content: "jccash — exchange budget tracker" },
+      { property: "og:title", content: "Pokket — exchange budget tracker" },
       {
         property: "og:description",
         content: "Two-tap expense logging with daily budget left, multi-currency and split bills.",
@@ -123,12 +123,12 @@ function App() {
           <div className="flex items-center gap-2">
             <img
               src={capybaraLogo}
-              alt="jccash capybara"
+              alt="Pokket"
               width={1024}
               height={1024}
               className="size-9 rounded-lg ring-1 ring-primary/40"
             />
-            <span className="text-sm font-semibold uppercase tracking-[0.25em]">jccash</span>
+            <span className="text-sm font-semibold uppercase tracking-[0.25em]">Pokket</span>
           </div>
           <select
             value={state.activeTrip}
@@ -980,8 +980,8 @@ function PersonLedgerModal({
     const list = bills.map((e) => `  · ${e.note || "bill"}: S$${fmt(e.amountSGD)}`).join("\n");
     const msg =
       balance > 0
-        ? `hey ${displayName}!! jccash bot official notice: u owe me S$${fmt(balance)} total.\n${list}\nno pressure but also... pay me pls`
-        : `hey ${displayName}!! jccash confessional — i owe u S$${fmt(Math.abs(balance))} total.\n${list}\nit's coming i promise`;
+        ? `hey ${displayName}!! pokket bot official notice: u owe me S$${fmt(balance)} total.\n${list}\nno pressure but also... pay me pls`
+        : `hey ${displayName}!! pokket confessional — i owe u S$${fmt(Math.abs(balance))} total.\n${list}\nit's coming i promise`;
     if (navigator.share) await navigator.share({ text: msg }).catch(() => {});
     else await navigator.clipboard.writeText(msg).catch(() => {});
   };
@@ -2254,8 +2254,8 @@ function GroupEditor({
       myLegs
         .map((t) =>
           t.from === "You"
-            ? `hey ${t.to}!! jccash bot has determined i owe u S$${fmt(t.amount)} from our group tab. on my way bestie`
-            : `hey ${t.from}!! jccash bot settlement notice: u owe me S$${fmt(t.amount)} from our group tab. whenever ur ready`,
+            ? `hey ${t.to}!! pokket bot has determined i owe u S$${fmt(t.amount)} from our group tab. on my way bestie`
+            : `hey ${t.from}!! pokket bot settlement notice: u owe me S$${fmt(t.amount)} from our group tab. whenever ur ready`,
         )
         .join("\n"),
     );
@@ -2773,7 +2773,7 @@ function Settings({ state, update, isDark }: { state: State; update: Upd; isDark
         type: "application/json",
       }),
     );
-    a.download = `jccash-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `pokket-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   };
   const restore = (e: ChangeEvent<HTMLInputElement>) => {

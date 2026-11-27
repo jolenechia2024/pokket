@@ -1,6 +1,6 @@
 {
-  "name": "jccash",
-  "short_name": "jccash",
+  "name": "Pokket",
+  "short_name": "Pokket",
   "description": "Offline exchange budget tracker",
   "start_url": "/",
   "display": "standalone",
