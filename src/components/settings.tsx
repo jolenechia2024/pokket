@@ -201,6 +201,9 @@ export function Settings({
   const [skMonthly, setSkMonthly] = useState(
     trip.sperrkonto ? String(trip.sperrkonto.monthlyLocal) : "",
   );
+  const [skDepositSgd, setSkDepositSgd] = useState(
+    trip.sperrkonto?.depositSgd ? String(trip.sperrkonto.depositSgd) : "",
+  );
 
   useEffect(() => {
     setRateDraft(trip.rate ? String(trip.rate) : "");
@@ -213,7 +216,8 @@ export function Settings({
   useEffect(() => {
     setSkDeposit(trip.sperrkonto ? String(trip.sperrkonto.depositLocal) : "");
     setSkMonthly(trip.sperrkonto ? String(trip.sperrkonto.monthlyLocal) : "");
-  }, [trip.sperrkonto?.depositLocal, trip.sperrkonto?.monthlyLocal]);
+    setSkDepositSgd(trip.sperrkonto?.depositSgd ? String(trip.sperrkonto.depositSgd) : "");
+  }, [trip.sperrkonto?.depositLocal, trip.sperrkonto?.monthlyLocal, trip.sperrkonto?.depositSgd]);
 
   const fetchRate = async () => {
     if (trip.currency === "SGD") {
@@ -354,20 +358,43 @@ export function Settings({
         <p className="label-caps mb-2 px-1">Blocked account</p>
         {trip.sperrkonto ? (
           <div className="divide-y overflow-hidden rounded-2xl border">
-            <div className="flex items-center gap-3 bg-card px-4 py-3">
-              <span className="flex-1 text-sm">Total deposit ({trip.currency})</span>
-              <input
-                type="number"
-                value={skDeposit}
-                onChange={(e) => setSkDeposit(e.target.value)}
-                onBlur={() =>
-                  updateTrip((t) => ({
-                    ...t,
-                    sperrkonto: { ...t.sperrkonto!, depositLocal: parseFloat(skDeposit) || 0 },
-                  }))
-                }
-                className="w-24 rounded-lg border bg-muted px-2 py-1 text-right text-sm outline-none focus:border-primary"
-              />
+            <div className="bg-card px-4 py-3">
+              <span className="text-sm">Total deposit</span>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="number"
+                  value={skDeposit}
+                  onChange={(e) => setSkDeposit(e.target.value)}
+                  onBlur={() =>
+                    updateTrip((t) => ({
+                      ...t,
+                      sperrkonto: { ...t.sperrkonto!, depositLocal: parseFloat(skDeposit) || 0 },
+                    }))
+                  }
+                  placeholder={trip.currency}
+                  className="w-24 rounded-lg border bg-muted px-2 py-1 text-right text-sm outline-none focus:border-primary"
+                />
+                <span className="text-sm text-muted-foreground">{trip.currency}</span>
+                <span className="text-xs text-muted-foreground">=</span>
+                <span className="text-xs text-muted-foreground">S$</span>
+                <input
+                  type="number"
+                  value={skDepositSgd}
+                  onChange={(e) => setSkDepositSgd(e.target.value)}
+                  onBlur={() => {
+                    const v = parseFloat(skDepositSgd) || 0;
+                    updateTrip((t) => {
+                      const { depositSgd: _d, ...rest } = t.sperrkonto!;
+                      return {
+                        ...t,
+                        sperrkonto: v > 0 ? { ...rest, depositSgd: v } : (rest as Sperrkonto),
+                      };
+                    });
+                  }}
+                  placeholder="optional"
+                  className="w-24 rounded-lg border bg-muted px-2 py-1 text-right text-sm outline-none focus:border-primary"
+                />
+              </div>
             </div>
             <div className="flex items-center gap-3 bg-card px-4 py-3">
               <span className="flex-1 text-sm">Monthly payout ({trip.currency})</span>

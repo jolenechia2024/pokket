@@ -22,6 +22,7 @@ export function Home({
   onSeeAll: () => void;
 }) {
   const st = stats(trip);
+  const { effectiveRate: skRate } = useCurrencyRate(trip.currency, trip.currency, trip.rate);
   const pct =
     st.effectiveBudget > 0 ? Math.min(100, Math.max(0, (st.spent / st.effectiveBudget) * 100)) : 0;
   const over = st.todayLeft < 0;
@@ -82,7 +83,9 @@ export function Home({
             const totalMonths =
               sk.monthlyLocal > 0 ? Math.floor(sk.depositLocal / sk.monthlyLocal) : 0;
             const lockedLocal = Math.max(0, sk.depositLocal - sk.payoutsReceived * sk.monthlyLocal);
-            const lockedSgd = lockedLocal * trip.rate;
+            const displayRate =
+              sk.depositSgd && sk.depositLocal > 0 ? sk.depositSgd / sk.depositLocal : skRate;
+            const lockedSgd = lockedLocal * displayRate;
             const currentMonth = new Date().toISOString().slice(0, 7);
             const payoutDue = sk.payoutsReceived < totalMonths && sk.startMonth <= currentMonth;
             if (lockedLocal === 0) return null;
@@ -93,7 +96,7 @@ export function Home({
                   <p className="mt-0.5 font-mono font-bold">
                     {trip.currency} {fmt(lockedLocal, 0)}
                   </p>
-                  {trip.rate > 0 && (
+                  {displayRate > 0 && (
                     <p className="font-mono text-xs text-muted-foreground">S${fmt(lockedSgd, 0)}</p>
                   )}
                 </div>

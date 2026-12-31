@@ -132,6 +132,7 @@ export type Sperrkonto = {
   monthlyLocal: number;
   startMonth: string; // "YYYY-MM"
   payoutsReceived: number;
+  depositSgd?: number; // manual SGD override — bypasses rate conversion
 };
 
 export type Trip = {
@@ -427,7 +428,11 @@ export function stats(trip: Trip) {
   const spent = trip.expenses.reduce((a, e) => a + sgd(e), 0) - owedToMe + iOwe;
   const sk = trip.sperrkonto;
   const lockedSgd = sk
-    ? Math.max(0, sk.depositLocal - sk.payoutsReceived * sk.monthlyLocal) * trip.rate
+    ? (() => {
+        const skRate =
+          sk.depositSgd && sk.depositLocal > 0 ? sk.depositSgd / sk.depositLocal : trip.rate;
+        return Math.max(0, sk.depositLocal - sk.payoutsReceived * sk.monthlyLocal) * skRate;
+      })()
     : 0;
   const effectiveBudget = Math.max(0, trip.budgetSgd - lockedSgd);
   const left = effectiveBudget - spent;
