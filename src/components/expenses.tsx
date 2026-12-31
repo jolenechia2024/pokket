@@ -77,49 +77,60 @@ export function Home({
       </section>
 
       <div className="glass overflow-hidden">
+        <div
+          className={`p-4 ${trip.sperrkonto && trip.sperrkonto.depositLocal > 0 ? "border-b" : ""}`}
+        >
+          <p className="label-caps">cash left</p>
+          <p className={`mt-0.5 font-mono font-bold ${st.cashLeft < 0 ? "text-accent" : ""}`}>
+            {trip.currency} {fmt(st.cashLeft, 0)}
+          </p>
+          {skRate > 0 && (
+            <p className="font-mono text-xs text-muted-foreground">
+              S${fmt(st.cashLeft * skRate, 0)}
+            </p>
+          )}
+        </div>
         {trip.sperrkonto &&
+          trip.sperrkonto.depositLocal > 0 &&
           (() => {
             const sk = trip.sperrkonto;
+            // ceil so a remainder payout is also claimable (e.g. 5124/992 = 5 full + 164 leftover)
             const totalMonths =
-              sk.monthlyLocal > 0 ? Math.floor(sk.depositLocal / sk.monthlyLocal) : 0;
+              sk.monthlyLocal > 0 ? Math.ceil(sk.depositLocal / sk.monthlyLocal) : 0;
             const lockedLocal = Math.max(0, sk.depositLocal - sk.payoutsReceived * sk.monthlyLocal);
             const displayRate =
               sk.depositSgd && sk.depositLocal > 0 ? sk.depositSgd / sk.depositLocal : skRate;
             const lockedSgd = lockedLocal * displayRate;
-            const currentMonth = new Date().toISOString().slice(0, 7);
-            const payoutDue = sk.payoutsReceived < totalMonths && sk.startMonth <= currentMonth;
-            if (lockedLocal === 0) return null;
+            // Local date avoids UTC offset flipping the month before 8am on the 1st
+            const now = new Date();
+            const [sy, sm] = sk.startMonth.split("-").map(Number);
+            const monthsElapsed = Math.max(
+              0,
+              (now.getFullYear() - sy) * 12 + (now.getMonth() + 1 - sm) + 1,
+            );
+            // Expatrio caps backlog at 3 months — older unclaimed payouts are forfeited
+            const payoutsAvailable = Math.min(totalMonths, Math.min(monthsElapsed, sk.payoutsReceived + 3));
+            const payoutDue = sk.payoutsReceived < payoutsAvailable;
             return (
-              <div className="flex items-center justify-between border-b px-4 py-3">
+              <div className="flex items-center justify-between p-4">
                 <div>
                   <p className="label-caps">locked</p>
-                  <p className="mt-0.5 font-mono font-bold">
-                    {trip.currency} {fmt(lockedLocal, 0)}
-                  </p>
-                  {displayRate > 0 && (
-                    <p className="font-mono text-xs text-muted-foreground">S${fmt(lockedSgd, 0)}</p>
+                  {lockedLocal > 0 ? (
+                    <>
+                      <p className="mt-0.5 font-mono font-bold">
+                        {trip.currency} {fmt(lockedLocal, 0)}
+                      </p>
+                      {displayRate > 0 && (
+                        <p className="font-mono text-xs text-muted-foreground">
+                          S${fmt(lockedSgd, 0)}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="mt-0.5 text-sm text-muted-foreground">all unlocked</p>
                   )}
                 </div>
-                <div className="flex flex-col items-end gap-1 text-xs">
-                  {payoutDue && (
-                    <button
-                      onClick={() =>
-                        updateTrip((t) => ({
-                          ...t,
-                          sperrkonto: {
-                            ...t.sperrkonto!,
-                            payoutsReceived: Math.min(
-                              totalMonths,
-                              t.sperrkonto!.payoutsReceived + 1,
-                            ),
-                          },
-                        }))
-                      }
-                      className="font-medium text-primary"
-                    >
-                      payout received
-                    </button>
-                  )}
+                <div className="flex items-center gap-2">
                   {sk.payoutsReceived > 0 && (
                     <button
                       onClick={() =>
@@ -131,41 +142,35 @@ export function Home({
                           },
                         }))
                       }
-                      className="text-muted-foreground"
+                      className="rounded-lg border px-3 py-1.5 text-xs text-muted-foreground"
                     >
                       undo
+                    </button>
+                  )}
+                  {sk.payoutsReceived < totalMonths && (
+                    <button
+                      disabled={!payoutDue}
+                      onClick={() =>
+                        updateTrip((t) => ({
+                          ...t,
+                          sperrkonto: {
+                            ...t.sperrkonto!,
+                            payoutsReceived: Math.min(
+                              payoutsAvailable,
+                              t.sperrkonto!.payoutsReceived + 1,
+                            ),
+                          },
+                        }))
+                      }
+                      className="rounded-lg border border-primary bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary disabled:opacity-30"
+                    >
+                      payout received
                     </button>
                   )}
                 </div>
               </div>
             );
           })()}
-        <div className="grid grid-cols-3 divide-x">
-          <div className="p-4">
-            <p className="label-caps">cash left</p>
-            <p
-              className={`mt-1 font-mono text-lg font-bold ${st.cashLeft < 0 ? "text-accent" : ""}`}
-            >
-              {trip.currency} {fmt(st.cashLeft, 0)}
-            </p>
-          </div>
-          <div className={`p-4 ${st.owedToMe > 0 ? "bg-primary/5" : ""}`}>
-            <p className="label-caps">owed to you</p>
-            <p
-              className={`mt-1 font-mono text-lg font-bold ${st.owedToMe > 0 ? "text-primary" : "text-muted-foreground"}`}
-            >
-              S${fmt(st.owedToMe, 0)}
-            </p>
-          </div>
-          <div className={`p-4 ${st.iOwe > 0 ? "bg-accent/5" : ""}`}>
-            <p className="label-caps">you owe</p>
-            <p
-              className={`mt-1 font-mono text-lg font-bold ${st.iOwe > 0 ? "text-accent" : "text-muted-foreground"}`}
-            >
-              S${fmt(st.iOwe, 0)}
-            </p>
-          </div>
-        </div>
       </div>
 
       <section className="pt-1">

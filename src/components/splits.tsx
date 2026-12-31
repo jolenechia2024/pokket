@@ -67,7 +67,7 @@ function EditLedgerEntry({
     fetchedRate,
     fetching: fetchingRate,
     effectiveRate,
-  } = useCurrencyRate(currency, trip.currency, trip.rate);
+  } = useCurrencyRate(currency, trip.currency, 0);
 
   const save = () => {
     const a = parseFloat(amt);
@@ -541,7 +541,7 @@ export function SplitView({
     fetchedRate: addFetchedRate,
     fetching: fetchingAdd,
     effectiveRate: addEffectiveRate,
-  } = useCurrencyRate(addCurrency, trip.currency, trip.rate);
+  } = useCurrencyRate(addCurrency, trip.currency, 0);
 
   const onPreFillConsumedStable = useCallback(() => onPreFillConsumed?.(), [onPreFillConsumed]);
 
