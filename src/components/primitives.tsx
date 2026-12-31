@@ -84,7 +84,6 @@ export function SwipeRow({
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onPointerLeave={onUp}
         onPointerCancel={onUp}
       >
         {children}
@@ -98,7 +97,7 @@ export function useCurrencyRate(currency: string, baseCurrency: string, baseRate
   const [fetching, setFetching] = useState(false);
 
   useEffect(() => {
-    if (currency === baseCurrency) {
+    if (currency === baseCurrency && baseRate > 0) {
       setRate(null);
       return;
     }
@@ -108,19 +107,22 @@ export function useCurrencyRate(currency: string, baseCurrency: string, baseRate
     }
     setRate(null);
     setFetching(true);
-    fetch(
-      `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${currency.toLowerCase()}.json`,
-    )
+    const cur = currency.toLowerCase();
+    const primary = `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${cur}.json`;
+    const fallback = `https://latest.currency-api.pages.dev/v1/currencies/${cur}.json`;
+    fetch(primary)
+      .catch(() => fetch(fallback))
       .then((r) => r.json())
       .then((data: Record<string, Record<string, number>>) => {
-        const r = data[currency.toLowerCase()]?.["sgd"];
+        const r = data[cur]?.["sgd"];
         setRate(r ? Math.round(r * 10000) / 10000 : null);
       })
       .catch(() => setRate(null))
       .finally(() => setFetching(false));
-  }, [currency, baseCurrency]);
+  }, [currency, baseCurrency, baseRate]);
 
-  const effectiveRate = currency === baseCurrency ? baseRate : currency === "SGD" ? 1 : (rate ?? 0);
+  const effectiveRate =
+    currency === "SGD" ? 1 : currency === baseCurrency && baseRate > 0 ? baseRate : (rate ?? 0);
   return { fetchedRate: rate, fetching, effectiveRate };
 }
 

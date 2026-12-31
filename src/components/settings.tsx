@@ -9,6 +9,7 @@ import {
   migrateV1toV2,
   type Trip,
   type State,
+  type Sperrkonto,
 } from "@/lib/store";
 import { Input, Sheet, THEMES, type TripUpd, type StateUpd } from "./primitives";
 
@@ -194,6 +195,12 @@ export function Settings({
   const [rateError, setRateError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [skDeposit, setSkDeposit] = useState(
+    trip.sperrkonto ? String(trip.sperrkonto.depositLocal) : "",
+  );
+  const [skMonthly, setSkMonthly] = useState(
+    trip.sperrkonto ? String(trip.sperrkonto.monthlyLocal) : "",
+  );
 
   useEffect(() => {
     setRateDraft(trip.rate ? String(trip.rate) : "");
@@ -203,6 +210,11 @@ export function Settings({
     setTripNameDraft(trip.name);
   }, [trip.name]);
 
+  useEffect(() => {
+    setSkDeposit(trip.sperrkonto ? String(trip.sperrkonto.depositLocal) : "");
+    setSkMonthly(trip.sperrkonto ? String(trip.sperrkonto.monthlyLocal) : "");
+  }, [trip.sperrkonto?.depositLocal, trip.sperrkonto?.monthlyLocal]);
+
   const fetchRate = async () => {
     if (trip.currency === "SGD") {
       setTrip("rate", 1);
@@ -211,12 +223,15 @@ export function Settings({
     setFetching(true);
     setRateError("");
     try {
-      const res = await fetch(
-        `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${trip.currency.toLowerCase()}.json`,
-      );
+      const cur = trip.currency.toLowerCase();
+      let res = await fetch(
+        `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${cur}.json`,
+      ).catch(() => null);
+      if (!res || !res.ok)
+        res = await fetch(`https://latest.currency-api.pages.dev/v1/currencies/${cur}.json`);
       if (!res.ok) throw new Error();
       const data = (await res.json()) as Record<string, Record<string, number>>;
-      const r = data[trip.currency.toLowerCase()]?.["sgd"];
+      const r = data[cur]?.["sgd"];
       if (!r) throw new Error();
       setTrip("rate", Math.round(r * 10000) / 10000);
     } catch {
@@ -332,6 +347,106 @@ export function Settings({
             />
           </div>
         </div>
+      </div>
+
+      {/* Blocked account */}
+      <div>
+        <p className="label-caps mb-2 px-1">Blocked account</p>
+        {trip.sperrkonto ? (
+          <div className="divide-y overflow-hidden rounded-2xl border">
+            <div className="flex items-center gap-3 bg-card px-4 py-3">
+              <span className="flex-1 text-sm">Total deposit ({trip.currency})</span>
+              <input
+                type="number"
+                value={skDeposit}
+                onChange={(e) => setSkDeposit(e.target.value)}
+                onBlur={() =>
+                  updateTrip((t) => ({
+                    ...t,
+                    sperrkonto: { ...t.sperrkonto!, depositLocal: parseFloat(skDeposit) || 0 },
+                  }))
+                }
+                className="w-24 rounded-lg border bg-muted px-2 py-1 text-right text-sm outline-none focus:border-primary"
+              />
+            </div>
+            <div className="flex items-center gap-3 bg-card px-4 py-3">
+              <span className="flex-1 text-sm">Monthly payout ({trip.currency})</span>
+              <input
+                type="number"
+                value={skMonthly}
+                onChange={(e) => setSkMonthly(e.target.value)}
+                onBlur={() =>
+                  updateTrip((t) => ({
+                    ...t,
+                    sperrkonto: { ...t.sperrkonto!, monthlyLocal: parseFloat(skMonthly) || 0 },
+                  }))
+                }
+                className="w-24 rounded-lg border bg-muted px-2 py-1 text-right text-sm outline-none focus:border-primary"
+              />
+            </div>
+            <div className="flex items-center gap-3 bg-card px-4 py-3">
+              <span className="flex-1 text-sm">First payout month</span>
+              <input
+                type="month"
+                value={trip.sperrkonto.startMonth}
+                onChange={(e) =>
+                  updateTrip((t) => ({
+                    ...t,
+                    sperrkonto: { ...t.sperrkonto!, startMonth: e.target.value },
+                  }))
+                }
+                className="rounded-lg border bg-muted px-2 py-1 text-xs outline-none focus:border-primary"
+              />
+            </div>
+            <div className="flex items-center gap-3 bg-card px-4 py-3">
+              <span className="flex-1 text-sm text-muted-foreground">
+                Payouts received: {trip.sperrkonto.payoutsReceived} of{" "}
+                {trip.sperrkonto.monthlyLocal > 0
+                  ? Math.floor(trip.sperrkonto.depositLocal / trip.sperrkonto.monthlyLocal)
+                  : 0}
+              </span>
+              {trip.sperrkonto.payoutsReceived > 0 && (
+                <button
+                  onClick={() =>
+                    updateTrip((t) => ({
+                      ...t,
+                      sperrkonto: {
+                        ...t.sperrkonto!,
+                        payoutsReceived: Math.max(0, t.sperrkonto!.payoutsReceived - 1),
+                      },
+                    }))
+                  }
+                  className="text-xs text-muted-foreground active:text-accent"
+                >
+                  undo
+                </button>
+              )}
+            </div>
+            <button
+              onClick={() => updateTrip(({ sperrkonto: _sk, ...rest }) => rest as Trip)}
+              className="flex w-full items-center px-4 py-3 text-left active:bg-muted"
+            >
+              <span className="text-sm text-accent">Remove blocked account</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() =>
+              updateTrip((t) => ({
+                ...t,
+                sperrkonto: {
+                  depositLocal: 0,
+                  monthlyLocal: 0,
+                  startMonth: new Date().toISOString().slice(0, 7),
+                  payoutsReceived: 0,
+                } satisfies Sperrkonto,
+              }))
+            }
+            className="w-full rounded-2xl border bg-card px-4 py-3 text-left text-sm text-primary active:bg-muted"
+          >
+            Add blocked account
+          </button>
+        )}
       </div>
 
       {/* Destinations */}

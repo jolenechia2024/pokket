@@ -10,6 +10,7 @@ export const CATEGORIES = [
   "Sports",
   "Gifts",
   "Fun",
+  "Admin",
   "Other",
 ] as const;
 
@@ -58,6 +59,7 @@ export const CAT_EMOJI: Record<string, string> = {
   Sports: "🏃",
   Gifts: "🎁",
   Fun: "🎉",
+  Admin: "📋",
   Other: "✦",
 };
 
@@ -125,6 +127,13 @@ export type SavedGroup = {
   addedToSplits: boolean;
 };
 
+export type Sperrkonto = {
+  depositLocal: number;
+  monthlyLocal: number;
+  startMonth: string; // "YYYY-MM"
+  payoutsReceived: number;
+};
+
 export type Trip = {
   id: string;
   name: string;
@@ -140,6 +149,7 @@ export type Trip = {
   ledger: LedgerEntry[];
   recurring: Recurring[];
   groups: SavedGroup[];
+  sperrkonto?: Sperrkonto;
 };
 
 export type State = {
@@ -415,7 +425,12 @@ export function stats(trip: Trip) {
     .filter((v) => v < 0)
     .reduce((a, v) => a + Math.abs(v), 0);
   const spent = trip.expenses.reduce((a, e) => a + sgd(e), 0) - owedToMe + iOwe;
-  const left = trip.budgetSgd - spent;
+  const sk = trip.sperrkonto;
+  const lockedSgd = sk
+    ? Math.max(0, sk.depositLocal - sk.payoutsReceived * sk.monthlyLocal) * trip.rate
+    : 0;
+  const effectiveBudget = Math.max(0, trip.budgetSgd - lockedSgd);
+  const left = effectiveBudget - spent;
   const end = new Date(trip.end + "T23:59:59").getTime();
   const daysLeft = Math.max(1, Math.ceil((end - Date.now()) / 864e5));
   const t = today();
@@ -437,6 +452,7 @@ export function stats(trip: Trip) {
   return {
     spent,
     left,
+    effectiveBudget,
     daysLeft,
     perDay,
     todayLeft: perDay - spentToday,

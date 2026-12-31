@@ -23,7 +23,7 @@ export function Home({
 }) {
   const st = stats(trip);
   const pct =
-    trip.budgetSgd > 0 ? Math.min(100, Math.max(0, (st.spent / trip.budgetSgd) * 100)) : 0;
+    st.effectiveBudget > 0 ? Math.min(100, Math.max(0, (st.spent / st.effectiveBudget) * 100)) : 0;
   const over = st.todayLeft < 0;
   const recent = trip.expenses.slice(0, 8);
   const [editing, setEditing] = useState<Expense | null>(null);
@@ -40,7 +40,7 @@ export function Home({
           </span>
         </div>
         <p className="relative mt-2 text-sm text-muted-foreground">
-          {st.daysLeft} days left · S${fmt(st.perWeek, 0)}/week
+          {st.daysLeft} days left
           {st.burnoutDate && (
             <span className="text-accent">
               {" "}
@@ -67,7 +67,7 @@ export function Home({
         </div>
         <div className="relative mt-3 flex justify-between font-mono text-xs text-muted-foreground">
           <span>
-            S${fmt(st.spent, 0)} of {fmt(trip.budgetSgd, 0)}
+            S${fmt(st.spent, 0)} of {fmt(st.effectiveBudget, 0)}
           </span>
           <span className={over ? "text-accent" : "text-primary"}>
             {over ? `S$${fmt(-st.todayLeft)} over today` : `S$${fmt(st.todayLeft)} left today`}
@@ -75,28 +75,93 @@ export function Home({
         </div>
       </section>
 
-      <div className="glass grid grid-cols-3 divide-x overflow-hidden">
-        <div className="p-4">
-          <p className="label-caps">cash left</p>
-          <p className={`mt-1 font-mono text-lg font-bold ${st.cashLeft < 0 ? "text-accent" : ""}`}>
-            {trip.currency} {fmt(st.cashLeft, 0)}
-          </p>
-        </div>
-        <div className={`p-4 ${st.owedToMe > 0 ? "bg-primary/5" : ""}`}>
-          <p className="label-caps">owed to you</p>
-          <p
-            className={`mt-1 font-mono text-lg font-bold ${st.owedToMe > 0 ? "text-primary" : "text-muted-foreground"}`}
-          >
-            S${fmt(st.owedToMe, 0)}
-          </p>
-        </div>
-        <div className={`p-4 ${st.iOwe > 0 ? "bg-accent/5" : ""}`}>
-          <p className="label-caps">you owe</p>
-          <p
-            className={`mt-1 font-mono text-lg font-bold ${st.iOwe > 0 ? "text-accent" : "text-muted-foreground"}`}
-          >
-            S${fmt(st.iOwe, 0)}
-          </p>
+      <div className="glass overflow-hidden">
+        {trip.sperrkonto &&
+          (() => {
+            const sk = trip.sperrkonto;
+            const totalMonths =
+              sk.monthlyLocal > 0 ? Math.floor(sk.depositLocal / sk.monthlyLocal) : 0;
+            const lockedLocal = Math.max(0, sk.depositLocal - sk.payoutsReceived * sk.monthlyLocal);
+            const lockedSgd = lockedLocal * trip.rate;
+            const currentMonth = new Date().toISOString().slice(0, 7);
+            const payoutDue = sk.payoutsReceived < totalMonths && sk.startMonth <= currentMonth;
+            if (lockedLocal === 0) return null;
+            return (
+              <div className="flex items-center justify-between border-b px-4 py-3">
+                <div>
+                  <p className="label-caps">locked</p>
+                  <p className="mt-0.5 font-mono font-bold">
+                    {trip.currency} {fmt(lockedLocal, 0)}
+                  </p>
+                  {trip.rate > 0 && (
+                    <p className="font-mono text-xs text-muted-foreground">S${fmt(lockedSgd, 0)}</p>
+                  )}
+                </div>
+                <div className="flex flex-col items-end gap-1 text-xs">
+                  {payoutDue && (
+                    <button
+                      onClick={() =>
+                        updateTrip((t) => ({
+                          ...t,
+                          sperrkonto: {
+                            ...t.sperrkonto!,
+                            payoutsReceived: Math.min(
+                              totalMonths,
+                              t.sperrkonto!.payoutsReceived + 1,
+                            ),
+                          },
+                        }))
+                      }
+                      className="font-medium text-primary"
+                    >
+                      payout received
+                    </button>
+                  )}
+                  {sk.payoutsReceived > 0 && (
+                    <button
+                      onClick={() =>
+                        updateTrip((t) => ({
+                          ...t,
+                          sperrkonto: {
+                            ...t.sperrkonto!,
+                            payoutsReceived: Math.max(0, t.sperrkonto!.payoutsReceived - 1),
+                          },
+                        }))
+                      }
+                      className="text-muted-foreground"
+                    >
+                      undo
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+        <div className="grid grid-cols-3 divide-x">
+          <div className="p-4">
+            <p className="label-caps">cash left</p>
+            <p
+              className={`mt-1 font-mono text-lg font-bold ${st.cashLeft < 0 ? "text-accent" : ""}`}
+            >
+              {trip.currency} {fmt(st.cashLeft, 0)}
+            </p>
+          </div>
+          <div className={`p-4 ${st.owedToMe > 0 ? "bg-primary/5" : ""}`}>
+            <p className="label-caps">owed to you</p>
+            <p
+              className={`mt-1 font-mono text-lg font-bold ${st.owedToMe > 0 ? "text-primary" : "text-muted-foreground"}`}
+            >
+              S${fmt(st.owedToMe, 0)}
+            </p>
+          </div>
+          <div className={`p-4 ${st.iOwe > 0 ? "bg-accent/5" : ""}`}>
+            <p className="label-caps">you owe</p>
+            <p
+              className={`mt-1 font-mono text-lg font-bold ${st.iOwe > 0 ? "text-accent" : "text-muted-foreground"}`}
+            >
+              S${fmt(st.iOwe, 0)}
+            </p>
+          </div>
         </div>
       </div>
 
